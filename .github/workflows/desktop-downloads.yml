@@ -57,7 +57,7 @@ jobs:
           ./scripts/build-local.sh
           app=.build-app/local/Build/Products/Release/QuotaMonitor.app
           binary="$app/Contents/MacOS/QuotaMonitor"
-          lipo -verify_arch arm64 "$binary"
+          lipo "$binary" -verify_arch arm64
           xcrun strip -S "$binary"
           codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
