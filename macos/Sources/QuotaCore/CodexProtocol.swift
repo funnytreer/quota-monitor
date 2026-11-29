@@ -76,12 +76,16 @@ struct CodexWindows: Decodable {
 
 struct RefreshSchedule {
     enum Trigger { case background, visible, manual, reset }
-    var interval: TimeInterval = 900
+    var interval: TimeInterval
     var lastSuccess: Date?
     var retryAt: Date?
     var serverRetryAt: Date?
     var loginRequired = false
     private var failures = 0
+
+    init(interval: TimeInterval = 900) {
+        self.interval = interval
+    }
 
     func shouldRead(_ trigger: Trigger, at date: Date) -> Bool {
         if loginRequired || serverRetryAt.map({ $0 > date }) == true { return false }
