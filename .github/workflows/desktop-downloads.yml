@@ -1,0 +1,95 @@
+name: Desktop downloads
+run-name: Desktop downloads / ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - 'desktop-*'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Test and publish the Windows application
+        shell: pwsh
+        run: |
+          dotnet test QuotaMonitor.Tests/QuotaMonitor.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Join-Path $env:RUNNER_TEMP 'quota-windows'
+          dotnet publish QuotaMonitor.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($name in 'QuotaMonitor.exe','QuotaMonitor.dll','coreclr.dll','PresentationFramework.dll') {
+            if (!(Test-Path (Join-Path $out $name) -PathType Leaf)) { throw "Missing $name" }
+          }
+          Compress-Archive -Path "$out/*" -DestinationPath QuotaMonitor-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: QuotaMonitor-Windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and package the Apple Silicon application
+        working-directory: macos
+        run: |
+          set -eu
+          swift test
+          ./scripts/build-local.sh
+          app=.build-app/local/Build/Products/Release/QuotaMonitor.app
+          binary="$app/Contents/MacOS/QuotaMonitor"
+          lipo -verify_arch arm64 "$binary"
+          xcrun strip -S "$binary"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --norsrc --noextattr --noqtn --keepParent "$app" ../QuotaMonitor-macOS-arm64.zip
+          unzip -tq ../QuotaMonitor-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-package
+          path: QuotaMonitor-macOS-arm64.zip
+          if-no-files-found: error
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-package'
+          path: packages
+          merge-multiple: true
+      - name: Publish both desktop downloads
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          files=(QuotaMonitor-Windows-x64.zip QuotaMonitor-macOS-arm64.zip)
+          for file in "${files[@]}"; do unzip -tq "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          assets=("${files[@]}" SHA256SUMS.txt)
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "额度监控器 · ${TAG#desktop-}" \
+              --notes 'Windows x64 和 macOS Apple Silicon 可分别下载 ZIP 包。SHA256SUMS.txt 提供两个文件的 SHA-256 校验值。'
+          fi
+          if [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release upload "$TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | select(.size > 0) | .name' > posted.txt
+          for asset in "${assets[@]}"; do grep -Fxq "$asset" posted.txt; done
