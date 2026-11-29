@@ -70,25 +70,34 @@ public class SourceTests
             foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", """
                 $s = New-Object Diagnostics.ProcessStartInfo
                 $s.FileName = Join-Path $PSHOME 'powershell.exe'
-                $s.Arguments = '-NoLogo -NoProfile -NonInteractive -Command Start-Sleep -Seconds 18'
+                $s.Arguments = '-NoLogo -NoProfile -NonInteractive -Command Start-Sleep -Seconds 120'
                 $s.UseShellExecute = $false
                 $s.CreateNoWindow = $true
                 $child = [Diagnostics.Process]::Start($s)
-                [IO.File]::WriteAllText((Join-Path $pwd 'child.txt'), $child.Id.ToString())
+                $ready = Join-Path $pwd 'child.txt'
+                [IO.File]::WriteAllText("$ready.tmp", $child.Id.ToString())
+                [IO.File]::Move("$ready.tmp", $ready)
                 $child.WaitForExit()
                 """ }) start.ArgumentList.Add(arg);
             using var source = new CancellationTokenSource();
-            var result = AntigravityQuotaSource.ReadUsageAsync(start, TimeSpan.FromSeconds(cancel ? 20 : 6), source.Token);
+            // A cold PowerShell host on a CI runner can take several seconds to start.
+            // Keep the child alive well beyond both deadlines so a natural exit cannot pass this test.
+            var pollTimeout = TimeSpan.FromSeconds(cancel ? 90 : 40);
+            var result = AntigravityQuotaSource.ReadUsageAsync(start, pollTimeout, source.Token);
             string path = Path.Combine(folder.FullName, "child.txt");
-            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            while (!File.Exists(path) || new FileInfo(path).Length == 0) await Task.Delay(40, guard.Token);
+            using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            while (!File.Exists(path))
+            {
+                Assert.False(result.IsCompleted, "额度读取在测试子进程就绪前已结束");
+                await Task.Delay(40, guard.Token);
+            }
             using var child = Process.GetProcessById(int.Parse(await File.ReadAllTextAsync(path)));
             if (cancel)
             {
                 source.Cancel();
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => result.WaitAsync(TimeSpan.FromSeconds(4)));
             }
-            else Assert.Equal("读取超时", (await result.WaitAsync(TimeSpan.FromSeconds(9))).Status);
+            else Assert.Equal("读取超时", (await result.WaitAsync(pollTimeout + TimeSpan.FromSeconds(4))).Status);
             Assert.True(child.WaitForExit(2000), "额度轮询停止后子进程仍在运行");
         }
         finally { folder.Delete(true); }
