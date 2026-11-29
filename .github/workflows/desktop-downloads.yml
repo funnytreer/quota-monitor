@@ -61,12 +61,11 @@ jobs:
           xcrun strip -S "$binary"
           codesign --force --sign - "$app"
           codesign --verify --deep --strict "$app"
-          ditto -c -k --norsrc --noextattr --noqtn --keepParent "$app" ../QuotaMonitor-macOS-arm64.zip
-          unzip -tq ../QuotaMonitor-macOS-arm64.zip
+          /bin/bash scripts/package-dmg.sh create "$app" ../QuotaMonitor-macOS-arm64.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: macos-package
-          path: QuotaMonitor-macOS-arm64.zip
+          path: QuotaMonitor-macOS-arm64.dmg
           if-no-files-found: error
 
   release:
@@ -88,14 +87,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" == desktop-* ]]
-          files=(QuotaMonitor-Windows-x64.zip QuotaMonitor-macOS-arm64.zip)
-          for file in "${files[@]}"; do unzip -tq "$file"; done
+          files=(QuotaMonitor-Windows-x64.zip QuotaMonitor-macOS-arm64.dmg)
+          unzip -tq QuotaMonitor-Windows-x64.zip
+          test -s QuotaMonitor-macOS-arm64.dmg
           sha256sum "${files[@]}" > SHA256SUMS.txt
           assets=("${files[@]}" SHA256SUMS.txt)
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
               --title "额度监控器 · ${TAG#desktop-}" \
-              --notes 'Windows x64 和 macOS Apple Silicon 可分别下载 ZIP 包。SHA256SUMS.txt 提供两个文件的 SHA-256 校验值。'
+              --notes 'Windows x64 下载 ZIP，macOS Apple Silicon 下载 DMG。SHA256SUMS.txt 提供两个文件的 SHA-256 校验值。'
           fi
           if [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true ]]; then
             gh release upload "$TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"

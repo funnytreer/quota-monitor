@@ -3,7 +3,7 @@
 在 Windows 系统托盘或 Mac 菜单栏，一眼查看 Codex、Grok 和 Antigravity 的**剩余周额度**，以及下一次重置的时间。
 
 [![下载 Windows x64 版 ZIP](https://img.shields.io/badge/Windows_x64-%E4%B8%8B%E8%BD%BD_ZIP-0969DA?style=for-the-badge)](https://github.com/funnytreer/quota-monitor/releases/latest/download/QuotaMonitor-Windows-x64.zip)
-[![下载 macOS Apple Silicon 版 ZIP](https://img.shields.io/badge/macOS_Apple_Silicon-%E4%B8%8B%E8%BD%BD_ZIP-24292F?style=for-the-badge)](https://github.com/funnytreer/quota-monitor/releases/latest/download/QuotaMonitor-macOS-arm64.zip)
+[![下载 macOS Apple Silicon 版 DMG](https://img.shields.io/badge/macOS_Apple_Silicon-%E4%B8%8B%E8%BD%BD_DMG-0969DA?style=for-the-badge)](https://github.com/funnytreer/quota-monitor/releases/latest/download/QuotaMonitor-macOS-arm64.dmg)
 
 [所有版本与校验值](https://github.com/funnytreer/quota-monitor/releases)
 
@@ -39,7 +39,7 @@ dotnet run --project QuotaMonitor.csproj -c Release
 
 ## macOS 版
 
-适用于 **Apple Silicon（M 系列）和 macOS 14 或更新版本**。解压后，将 `QuotaMonitor.app` 拖到「应用程序」并打开。
+适用于 **Apple Silicon（M 系列）和 macOS 14 或更新版本**。打开 DMG，把 `QuotaMonitor.app` 拖到「应用程序」，再从「应用程序」启动。
 
 - 点开**菜单栏表盘**即可查看各项周额度。指针可以跟随某一项，也可以显示所有有效周额度的平均剩余比例。
 - **重置前提醒**可以同时设置提前天数和剩余额度阈值。例如，距重置不到两天且剩余超过 50% 时通知。
