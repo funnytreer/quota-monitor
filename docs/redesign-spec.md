@@ -124,7 +124,7 @@ plateAlpha = (100 - Clamp(Transparency, 0, 100)) / 100.0
 - 外框阴影与玻璃描边随 `plateAlpha` 平滑线性衰减，并始终保留 `#01000000` 透明命中层确保 100% 透明时仍可拖拽。
 
 ### 3.5 排版、圆角与间距规范
-- **字体栈**：主界面 `Segoe UI Variable Text, Microsoft YaHei UI`；等宽数值/时间/诊断 `Cascadia Mono, Consolas`；图标 `Segoe Fluent Icons, Segoe MDL2 Assets`（优先检测 Fluent Icons，回退 MDL2）。
+- 主界面使用 `Segoe UI Variable Text, Microsoft YaHei UI`。到期时间和诊断信息使用系统字体 `Consolas, Microsoft YaHei UI`，首次排版失败时回退到主界面字体。避免依赖 Windows Terminal 更新时可能被替换的 Cascadia 字体文件。图标使用 `Segoe Fluent Icons, Segoe MDL2 Assets`。
 - **等宽数字对齐**：所有百分比、倒计时、时间、版本号均须开启 `Typography.NumeralAlignment="Tabular"`，禁止刷新时横向跳动。
 - **字号层级**：
   - 窗口标题：`14px SemiBold`

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -33,8 +34,31 @@ internal static class Visuals
     public static Brush Amber => ThemeBrush("Low.Text");
     public static Brush Outline => ThemeBrush("Border.Hairline");
     public static readonly FontFamily Typeface = new("Segoe UI Variable Text, Microsoft YaHei UI");
-    internal static readonly FontFamily NumericTypeface = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
+    // Terminal registers Cascadia from a versioned package. After an in-place upgrade
+    // DirectWrite can retain its old path and throw before WPF reaches the next family.
+    private static readonly Lazy<FontFamily> NumericFont = new(() => ResolveNumericTypeface(family =>
+    {
+        var sample = new TextBlock { FontFamily = family, FontSize = 11, Text = "0123456789-:." };
+        Typography.SetNumeralAlignment(sample, FontNumeralAlignment.Tabular);
+        sample.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+    }));
+    internal static FontFamily NumericTypeface => NumericFont.Value;
     private static readonly FontFamily Symbols = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+    internal static FontFamily ResolveNumericTypeface(Action<FontFamily> measure)
+    {
+        var mono = new FontFamily("Consolas, Microsoft YaHei UI");
+        try
+        {
+            // FontFamily construction alone doesn't open the font file. Probe once, off the live visual tree.
+            measure(mono);
+            return mono;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileFormatException)
+        {
+            return Typeface; // Visuals.Text also requests tabular digits on the regular UI font.
+        }
+    }
 
     internal static T Frozen<T>(T resource) where T : Freezable
     {

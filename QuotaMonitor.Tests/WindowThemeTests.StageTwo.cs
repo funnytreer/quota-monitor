@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -15,6 +16,18 @@ namespace QuotaMonitor.Tests;
 
 public partial class WindowThemeTests
 {
+    [Fact]
+    public void NumericTypefaceFallsBackWhenWpfCannotOpenTheFontDuringLayout()
+    {
+        var fallback = Visuals.ResolveNumericTypeface(font =>
+        {
+            Assert.DoesNotContain("Cascadia", font.Source, StringComparison.OrdinalIgnoreCase);
+            throw new FileNotFoundException();
+        });
+        Assert.Same(Visuals.Typeface, fallback);
+        Assert.Throws<InvalidOperationException>(() => Visuals.ResolveNumericTypeface(_ => throw new InvalidOperationException()));
+    }
+
     private static void CheckStageTwoWindows(ThemeManager theme)
     {
         var p = new Preferences();
@@ -129,7 +142,11 @@ public partial class WindowThemeTests
         settings.TestRequested += () => notified = true;
         Click(settingsContent, "发送测试通知");
         Assert.True(notified);
+        settings.Diagnostics = () => "版本 1.0.0 · 12:34";
         Click(settingsContent, "常规与诊断");
+        Layout(settingsContent, 640, 500);
+        var diagnostic = Assert.Single(Descendants(settingsContent).OfType<TextBlock>(), t => t.Text == settings.Diagnostics());
+        Assert.Same(Visuals.NumericTypeface, diagnostic.FontFamily);
         Click(settingsContent, "3m");
         Assert.Equal(3, p.PollingIntervalMinutes);
 
@@ -139,6 +156,18 @@ public partial class WindowThemeTests
         Assert.DoesNotContain(Descendants(dashboardContent).OfType<TextBlock>(), t => t.Text == "Gemini 网页版");
         Assert.Equal(340, dashboard.Width - 16);
         Assert.Equal("额度监测中心", dashboard.Title);
+        // A Terminal upgrade can invalidate its registered Cascadia files in a running WPF process.
+        // Exercise the actual expiry cells, including the scroll viewer used during tray layout.
+        var resetPanel = Assert.Single(Descendants(dashboardContent).OfType<CodexResetPanel>());
+        var cells = Descendants(resetPanel).OfType<TextBlock>().Where(t => Grid.GetRow(t) > 0).ToArray();
+        Assert.Equal(4, cells.Length);
+        Assert.All(cells, cell =>
+        {
+            Assert.DoesNotContain("Cascadia", cell.FontFamily.Source, StringComparison.OrdinalIgnoreCase);
+            Assert.Same(diagnostic.FontFamily, cell.FontFamily);
+            Assert.Equal(FontNumeralAlignment.Tabular, Typography.GetNumeralAlignment(cell));
+            Assert.True(cell.ActualWidth > 0);
+        });
         var visibility = Assert.Single(Descendants(dashboardContent).OfType<Button>(), b => AutomationProperties.GetName(b) == "切换桌面小组件");
         foreach (bool show in new[] { false, true })
         {
