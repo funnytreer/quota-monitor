@@ -2,8 +2,8 @@
 
 在 Windows 系统托盘或 Mac 菜单栏，一眼查看 Codex、Grok 和 Antigravity 的**剩余周额度**，以及下一次重置的时间。
 
-[![下载 Windows x64 版 ZIP](https://img.shields.io/badge/Windows_x64-%E4%B8%8B%E8%BD%BD_ZIP-0969DA?style=for-the-badge)](https://github.com/funnytreer/quota-monitor/releases/latest/download/QuotaMonitor-Windows-x64.zip)
-[![下载 macOS Apple Silicon 版 DMG](https://img.shields.io/badge/macOS_Apple_Silicon-%E4%B8%8B%E8%BD%BD_DMG-0969DA?style=for-the-badge)](https://github.com/funnytreer/quota-monitor/releases/latest/download/QuotaMonitor-macOS-arm64.dmg)
+[![下载 Windows x64 版 ZIP](https://img.shields.io/badge/Windows_x64-%E4%B8%8B%E8%BD%BD_ZIP-0969DA?style=for-the-badge)](https://github.com/funnytreer/quota-monitor/releases/download/v1.0.1/QuotaMonitor-win-x64-v1.0.1.zip)
+[![下载 macOS Apple Silicon 版 DMG](https://img.shields.io/badge/macOS_Apple_Silicon-%E4%B8%8B%E8%BD%BD_DMG-0969DA?style=for-the-badge)](https://github.com/funnytreer/quota-monitor/releases/download/desktop-2026.11.29-r2/QuotaMonitor-macOS-arm64.dmg)
 
 [所有版本与校验值](https://github.com/funnytreer/quota-monitor/releases)
 
@@ -23,6 +23,9 @@
 
 - 单击**系统托盘图标**打开额度监测中心，查看各项额度的周期和重置倒计时。右键可进入设置。
 - **桌面小组件**可切换进度条、圆环和迷你胶囊三种布局，也可以只显示常看的额度项。
+- 从 Windows v1.0.1 开始，程序默认每 12 小时检查一次更新。右键单击托盘图标选择**检查更新**也可手动检查。要关闭自动检查，请前往「设置中心 → 常规与诊断 → 软件更新」。
+
+使用旧版的用户请先退出程序，下载并解压新版后运行一次。设置和额度历史会保留。如果更换了解压目录，请同步更新快捷方式和开机自启动路径。
 
 <details>
 <summary>从源码运行 Windows 版</summary>

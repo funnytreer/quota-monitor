@@ -34,6 +34,10 @@ internal sealed class SettingsWindow : GlassWindow
     private bool _mist;
     private StackPanel? _connections;
     private TextBlock? _diagnostic;
+    private TextBlock? _updateStatus;
+    private Button? _checkUpdate, _viewUpdate;
+    private UpdateSnapshot _update = new(UpdateState.Idle, AppVersion.Current());
+    public event Action? CheckUpdateRequested, ViewUpdateRequested, ReleasePageRequested, UpdatePreferenceChanged;
     private QuotaReading? _reading;
     private int _page;
     public event Action<ServiceKind>? ConnectRequested, CheckRequested;
@@ -145,6 +149,7 @@ internal sealed class SettingsWindow : GlassWindow
         _choices.Clear();
         _connections = null;
         _diagnostic = null;
+        _updateStatus = null;
         _body.Children.Clear();
         switch (_page)
         {
@@ -477,6 +482,19 @@ internal sealed class SettingsWindow : GlassWindow
         general.Children.Add(StartupOption());
         general.Children.Add(SettingRow("刷新间隔", Options(new[] { 1, 3, 5, 10, 15 }, n => n + "m",
             () => p.PollingIntervalMinutes, n => { p.PollingIntervalMinutes = n; Apply(); }), 8));
+        var updates = Group("软件更新");
+        _updateStatus = Visuals.Text("", 12);
+        _updateStatus.TextWrapping = TextWrapping.Wrap;
+        updates.Children.Add(_updateStatus);
+        Toggle(updates, "自动检查更新", p.AutoCheckUpdates, on => { p.AutoCheckUpdates = on; UpdatePreferenceChanged?.Invoke(); });
+        var updateActions = new WrapPanel();
+        _checkUpdate = Visuals.ActionButton("立即检查更新", () => CheckUpdateRequested?.Invoke());
+        _viewUpdate = Visuals.ActionButton("查看并更新", () => ViewUpdateRequested?.Invoke());
+        updateActions.Children.Add(_checkUpdate);
+        updateActions.Children.Add(_viewUpdate);
+        updateActions.Children.Add(Visuals.ActionButton("打开发布页", () => ReleasePageRequested?.Invoke()));
+        updates.Children.Add(updateActions);
+        PresentUpdate(_update);
         var diag = Group("诊断信息");
         _diagnostic = Visuals.Text(Diagnostics?.Invoke() ?? "", 11, Visuals.Gray);
         _diagnostic.FontFamily = Visuals.NumericTypeface;
@@ -499,6 +517,17 @@ internal sealed class SettingsWindow : GlassWindow
         }));
         diag.Children.Add(actions);
         diag.Children.Add(feedback);
+    }
+
+    internal void PresentUpdate(UpdateSnapshot update)
+    {
+        _update = update;
+        if (_updateStatus == null) return;
+        string last = update.CheckedAt is DateTimeOffset at ? $" · 上次检查 {at.ToLocalTime():MM-dd HH:mm}" : "";
+        Visuals.SetText(_updateStatus, $"v{update.CurrentVersion} · {update.Summary}{last}");
+        _checkUpdate!.IsEnabled = !update.Busy;
+        _viewUpdate!.Visibility = update.HasUpdate ? Visibility.Visible : Visibility.Collapsed;
+        if (_diagnostic != null) Visuals.SetText(_diagnostic, Diagnostics?.Invoke() ?? "");
     }
 
     private static StackPanel StartupOption()

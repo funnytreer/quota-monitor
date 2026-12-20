@@ -12,11 +12,13 @@ namespace QuotaMonitor;
 internal sealed class TrayMenuWindow : TrayPopupWindow
 {
     private readonly List<Button> _items = new();
+    private readonly Button _update;
+    private readonly TextBlock _updateText;
     private readonly TextBlock _visibleMark = Visuals.Symbol("\uE73E", 11, Visuals.Blue);
     private readonly TextBlock _lockedMark = Visuals.Symbol("\uE73E", 11, Visuals.Blue);
 
     internal TrayMenuWindow(Action dashboard, Action refresh, Action toggleWidget, Action toggleLock,
-        Action settings, Action exit) : base("额度监控器菜单", 228)
+        Action settings, Action checkUpdate, Action exit) : base("额度监控器菜单", 228)
     {
         Frame.CornerRadius = Plate.CornerRadius = new CornerRadius(12);
         Frame.Padding = new Thickness(6);
@@ -27,12 +29,13 @@ internal sealed class TrayMenuWindow : TrayPopupWindow
         Add("显示桌面小组件", "\uE890", toggleWidget, _visibleMark);
         Add("锁定小组件位置", "\uE72E", toggleLock, _lockedMark);
         Add("设置中心…", "\uE713", settings);
+        (_update, _updateText) = Add("检查更新", "\uE895", checkUpdate);
         var rule = Visuals.Rule(4, 4);
         rule.Margin = new Thickness(8, 4, 8, 4);
         list.Children.Add(rule);
         Add("退出", "\uE7E8", exit, destructive: true);
 
-        void Add(string name, string icon, Action action, TextBlock? mark = null, bool prominent = false, bool destructive = false)
+        (Button, TextBlock) Add(string name, string icon, Action action, TextBlock? mark = null, bool prominent = false, bool destructive = false)
         {
             var row = Visuals.Columns(24, -1, 16);
             var symbol = Visuals.Symbol(icon, 16);
@@ -51,6 +54,7 @@ internal sealed class TrayMenuWindow : TrayPopupWindow
             item.Click += (_, _) => { Hide(); action(); };
             _items.Add(item);
             list.Children.Add(item);
+            return (item, label);
         }
         KeyboardNavigation.SetTabNavigation(list, KeyboardNavigationMode.Cycle);
         Activated += (_, _) => _items[0].Focus();
@@ -75,5 +79,14 @@ internal sealed class TrayMenuWindow : TrayPopupWindow
             mark.Visibility = on ? Visibility.Visible : Visibility.Hidden;
             AutomationProperties.SetItemStatus(button, on ? "已勾选" : "未勾选");
         }
+    }
+
+    internal void PresentUpdate(string? version)
+    {
+        var text = version == null ? "检查更新" : $"发现新版本 v{version}";
+        Visuals.SetText(_updateText, text);
+        AutomationProperties.SetName(_update, text);
+        if (version == null) _update.ClearValue(ForegroundProperty);
+        else _update.Foreground = Visuals.Blue;
     }
 }

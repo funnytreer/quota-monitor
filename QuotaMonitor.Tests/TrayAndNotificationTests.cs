@@ -88,4 +88,16 @@ public class TrayAndNotificationTests
         Assert.Equal(1, count);
         NotificationService.Deliver(() => throw new COMException(), () => throw new InvalidOperationException());
     }
+
+    [Fact]
+    public void UpdateNotificationsActivateTheirOwnWindow()
+    {
+        bool dashboard = false, update = false;
+        var service = new NotificationService(null!, null!, () => dashboard = true);
+        service.ActivationFor(() => update = true)();
+        Assert.True(update);
+        Assert.False(dashboard);
+        service.ActivateBalloon();
+        Assert.True(dashboard);
+    }
 }

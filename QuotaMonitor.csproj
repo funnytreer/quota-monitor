@@ -14,10 +14,13 @@
     <ApplicationIcon>QuotaMonitor.ico</ApplicationIcon>
     <AssemblyTitle>额度监控器</AssemblyTitle>
     <Product>额度监控器</Product>
+    <Version>1.0.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>
-    <DefaultItemExcludes>$(DefaultItemExcludes);QuotaMonitor.Tests/**;macos/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);QuotaMonitor.Tests/**;macos/**;artifacts/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Platform/apply-update.ps1" LogicalName="QuotaMonitor.ApplyUpdate" />
     <InternalsVisibleTo Include="QuotaMonitor.Tests" />
     <!-- Lobe Icons, MIT. Originals from https://github.com/lobehub/lobe-icons/tree/05260484d9f4de68f90cc87a634ae68fa4043efd/packages/static-svg/icons -->
     <EmbeddedResource Include="UI/Assets/Brands/*.svg" LogicalName="QuotaMonitor.Brands.%(Filename)%(Extension)" />

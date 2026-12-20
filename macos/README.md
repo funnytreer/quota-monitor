@@ -2,7 +2,7 @@
 
 在菜单栏查看 Codex、Grok、Gemini 和 Claude / GPT 的剩余额度、重置时间及最近更新时间。支持 macOS 14 及以上。
 
-[下载 Mac 版 DMG（Apple Silicon）](https://github.com/funnytreer/quota-monitor/releases/latest/download/QuotaMonitor-macOS-arm64.dmg)。打开磁盘映像，把 `QuotaMonitor.app` 拖到「应用程序」，然后从「应用程序」启动。
+[下载 Mac 版 DMG（Apple Silicon）](https://github.com/funnytreer/quota-monitor/releases/download/desktop-2026.11.29-r2/QuotaMonitor-macOS-arm64.dmg)。打开磁盘映像，把 `QuotaMonitor.app` 拖到「应用程序」，然后从「应用程序」启动。
 
 ## 构建与运行
 

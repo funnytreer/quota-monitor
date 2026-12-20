@@ -10,12 +10,17 @@ namespace QuotaMonitor;
 
 internal sealed class NotificationService(Forms.NotifyIcon tray, Dispatcher dispatcher, Action openDashboard)
 {
-    internal void Show(string title, string body, bool warning)
+    private Action? _balloonAction;
+    internal Action ActivationFor(Action? callback) => callback ?? openDashboard;
+    internal void ActivateBalloon() => ActivationFor(_balloonAction)();
+
+    internal void Show(string title, string body, bool warning, Action? onActivated = null)
     {
         int fallbackSent = 0;
         void Balloon()
         {
             if (Interlocked.Exchange(ref fallbackSent, 1) != 0 || !tray.Visible || dispatcher.HasShutdownStarted) return;
+            _balloonAction = ActivationFor(onActivated);
             tray.ShowBalloonTip(5000, title, body, warning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
         }
         Deliver(() =>
@@ -28,7 +33,7 @@ internal sealed class NotificationService(Forms.NotifyIcon tray, Dispatcher disp
             fields[0].AppendChild(xml.CreateTextNode(title));
             fields[1].AppendChild(xml.CreateTextNode(body));
             var toast = new ToastNotification(xml) { Group = "QuotaMonitor" };
-            toast.Activated += (_, _) => dispatcher.InvokeAsync(openDashboard);
+            toast.Activated += (_, _) => dispatcher.InvokeAsync(ActivationFor(onActivated));
             toast.Failed += (_, _) => dispatcher.InvokeAsync(() => Deliver(Balloon, () => { }));
             notifier.Show(toast);
         }, Balloon);

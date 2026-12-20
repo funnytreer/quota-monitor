@@ -14,6 +14,10 @@ internal sealed class DashboardPopover : TrayPopupWindow
     private readonly Preferences _prefs;
     private readonly UsageHistoryStore? _history;
     private readonly StackPanel _cards = new();
+    private readonly Border _updateBanner;
+    private readonly TextBlock _updateLabel = Visuals.Text("", 12, Visuals.Blue, bold: true);
+    private string? _dismissedVersion, _bannerVersion;
+    public event Action? UpdateRequested;
     private readonly TextBlock _footer = Visuals.Text("", 10.5, Visuals.Gray);
     private readonly TextBlock _visibilityLabel = Visuals.Text("", 11, Visuals.Blue);
     private readonly Button _pin, _refresh, _visibility;
@@ -44,6 +48,18 @@ internal sealed class DashboardPopover : TrayPopupWindow
         var headRule = Visuals.Rule(0, 3);
         DockPanel.SetDock(headRule, Dock.Top);
         panel.Children.Add(headRule);
+        var updateRow = Visuals.Columns(-1, 0, 20);
+        Visuals.Place(updateRow, _updateLabel, 0);
+        Visuals.Place(updateRow, Visuals.ActionButton("查看更新", () => { Hide(); UpdateRequested?.Invoke(); }), 1);
+        Visuals.Place(updateRow, Visuals.Button(Visuals.Symbol("\uE711", 10), "关闭更新横幅", 18, 18, () =>
+        {
+            _dismissedVersion = _bannerVersion;
+            PresentUpdate(_bannerVersion);
+        }), 2);
+        _updateBanner = new Border { Child = updateRow, Padding = new Thickness(8, 2, 4, 2), CornerRadius = new(8),
+            Margin = new Thickness(12, 6, 12, 2), Background = Visuals.ThemeBrush("Accent.PrimarySoft"), Visibility = Visibility.Collapsed };
+        DockPanel.SetDock(_updateBanner, Dock.Top);
+        panel.Children.Add(_updateBanner);
         var foot = Visuals.Columns(-1, 0);
         foot.Margin = new Thickness(14, 5, 12, 7);
         _footer.TextWrapping = TextWrapping.Wrap;
@@ -73,6 +89,13 @@ internal sealed class DashboardPopover : TrayPopupWindow
         button.Background = Visuals.ThemeBrush("Surface.Subtle");
         button.ToolTip = title;
         return button;
+    }
+
+    internal void PresentUpdate(string? version)
+    {
+        _bannerVersion = version;
+        _updateBanner.Visibility = version != null && _dismissedVersion != version ? Visibility.Visible : Visibility.Collapsed;
+        if (version != null) Visuals.SetText(_updateLabel, $"发现新版本 v{version}");
     }
 
     private void SetPinned(bool pinned)

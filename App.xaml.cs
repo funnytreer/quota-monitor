@@ -57,7 +57,7 @@ public partial class App : Application
     private bool _exiting;
     private bool _placingWidget;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         if (e.Args.Length > 0 && e.Args[0].StartsWith("chrome-extension://", StringComparison.Ordinal))
@@ -102,6 +102,7 @@ public partial class App : Application
         _details = new DashboardPopover(_preferences, _history);
         _details.RefreshRequested += () => _ = RefreshAllAsync();
         _details.SettingsRequested += OpenSettings;
+        _details.UpdateRequested += OpenUpdateWindow;
         _details.ToggleWidgetRequested += () => SetWidgetVisible(_widget?.IsVisible != true);
         _details.ConnectRequested += ConnectService;
         _details.SizeChanged += (_, _) => _details.Dispatcher.InvokeAsync(() => Desktop.PlaceNearTray(_details),
@@ -118,9 +119,21 @@ public partial class App : Application
         _nextRefresh = DateTimeOffset.Now + _poll.Interval;
         Publish(_codexReading, sendAlerts: false, checkCompleted: false);
         if (_preferences.WidgetVisible) SetWidgetVisible(true);
+        if (e.Args is ["--update-start", var ticket])
+        {
+            // Own the single instance, create the tray and process UI work before acknowledging.
+            // Don't start external CLI reads or consume the result until the helper commits.
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            if (_exiting) return;
+            bool confirmed = await Task.Run(() => UpdateInstaller.ConfirmStartup(ticket, AppVersion.Current(), _exited.Token));
+            if (_exiting) return;
+            if (!confirmed) { ExitApp(); return; }
+        }
         _poll.Tick += (_, _) => { _nextRefresh = DateTimeOffset.Now + _poll.Interval; _ = RefreshAllAsync(); };
         _clock.Tick += (_, _) => UpdateVisibleReadings();
         _clock.Start();
+        _clock.Tick += (_, _) => OnUpdateClock();
+        _ = InitializeUpdatesAsync();
         _poll.Start();
         _ = RefreshAllAsync();
     }
@@ -142,7 +155,7 @@ public partial class App : Application
                 _preferences.WidgetLocked = !_preferences.WidgetLocked;
                 ApplyAppearance();
                 _settings?.BuildPage();
-            }, OpenSettings, ExitApp);
+            }, OpenSettings, OpenUpdateFromTray, ExitApp);
         _trayMenu.Closing += (_, e) => HideOnClose(e, _trayMenu, _trayMenu.Hide);
         _tray = new Forms.NotifyIcon { Icon = _icon, Visible = true, Text = "额度监控器" };
         _tray.MouseClick += (_, e) =>
@@ -158,7 +171,7 @@ public partial class App : Application
             }
         };
         _notifications = new NotificationService(_tray, Dispatcher, ShowDetails);
-        _tray.BalloonTipClicked += (_, _) => ShowDetails();
+        _tray.BalloonTipClicked += (_, _) => _notifications.ActivateBalloon();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += TrayAppearanceChanged;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += TrayAppearanceChanged;
     }
@@ -209,6 +222,11 @@ public partial class App : Application
         {
             _settings = new SettingsWindow(_preferences, ApplyAppearance, _theme!);
             _settings.Diagnostics = BuildDiagnostics;
+            _settings.CheckUpdateRequested += ManualUpdateCheck;
+            _settings.ViewUpdateRequested += OpenUpdateWindow;
+            _settings.ReleasePageRequested += () => OpenReleasePage(UpdateService.ReleasesPageUrl);
+            _settings.UpdatePreferenceChanged += () => { SavePreferences(); OnUpdateClock(); };
+            _settings.PresentUpdate(_updateState);
             _settings.ConnectRequested += ConnectService;
             _settings.CheckRequested += CheckService;
             _settings.ResetRequested += ResetWidgetPosition;
@@ -340,13 +358,15 @@ public partial class App : Application
     {
         var lines = new List<string>
         {
-            $"版本  {typeof(App).Assembly.GetName().Version}",
+            $"版本  v{_updateState.CurrentVersion}",
+            $"更新状态  {_updateState.Summary}",
             $"主题  {(_theme?.IsDark == true ? "深色" : "浅色")}",
             $"Codex CLI  {(_codexSource.IsInstalled ? "已检测到" : "未检测到")}",
             $"Antigravity CLI  {(AntigravityQuotaSource.IsInstalled ? "已检测到" : "未检测到")}"
         };
         if (_reading != null) lines.AddRange(_reading.Services.Select(s => s.Service.Title() + "  " + DashboardPopover.StateName(s.State)));
         lines.Add(@"配置文件  %LOCALAPPDATA%\QuotaMonitor\settings.json");
+        if (_installResult != null) lines.Add("上次升级  " + _installResult);
         return string.Join(Environment.NewLine, lines);
     }
 
@@ -569,6 +589,7 @@ public partial class App : Application
         _poll.Stop();
         _save.Stop();
         _exited.Cancel();
+        _updates.Dispose();
         if (_widget is not null) SavePreferences();
         _theme?.Dispose();
         _history?.Dispose();

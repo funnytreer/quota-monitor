@@ -53,6 +53,12 @@ internal sealed class Preferences
     public string QuietStart { get; set; } = "23:00";
     public string QuietEnd { get; set; } = "08:00";
     public bool GrokConnected { get; set; }
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string? SkippedUpdateVersion { get; set; }
+    public DateTimeOffset? LastUpdateCheckAt { get; set; }
+    public DateTimeOffset? NextUpdateRetryAt { get; set; }
+    public int UpdateCheckFailures { get; set; }
+    public string? LastNotifiedUpdateVersion { get; set; }
 
     internal static string BucketKey(WidgetItem item) => item switch
     {
@@ -63,16 +69,34 @@ internal sealed class Preferences
 
     public static Preferences Load(string path)
     {
+        if (!File.Exists(path)) return new();
+        return TryLoad(path, migrateFile: true) ?? TryLoad(path + ".bak", migrateFile: false) ?? new();
+    }
+
+    private static Preferences? TryLoad(string path, bool migrateFile)
+    {
         try
         {
             using var json = JsonDocument.Parse(File.ReadAllText(path));
             var root = json.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return new();
-            var settings = root.Deserialize<Preferences>()!;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            Preferences settings;
+            try { settings = root.Deserialize<Preferences>()!; }
+            catch (JsonException)
+            {
+                // A bad date, enum or collection must not reset unrelated user settings.
+                settings = new();
+                foreach (var prop in JsonSerializerOptions.Default.GetTypeInfo(typeof(Preferences)).Properties)
+                {
+                    if (prop.Set == null || !root.TryGetProperty(prop.Name, out var value)) continue;
+                    try { prop.Set(settings, value.Deserialize(prop.PropertyType)); }
+                    catch (JsonException) { System.Diagnostics.Trace.TraceWarning("Invalid setting: " + prop.Name); }
+                }
+            }
             bool migrate = !root.TryGetProperty(nameof(AppearanceVersion), out _) || settings.AppearanceVersion < CurrentVersion;
             if (migrate) settings.Migrate(root);
             settings.Normalize();
-            if (migrate || root.TryGetProperty("GeminiEnabled", out _) || root.TryGetProperty("GeminiHasReadUsage", out _))
+            if (migrateFile && (migrate || root.TryGetProperty("GeminiEnabled", out _) || root.TryGetProperty("GeminiHasReadUsage", out _)))
             {
                 // Keep the migrated values in memory even if the settings directory is read-only.
                 try { settings.Save(path); }
@@ -83,7 +107,7 @@ internal sealed class Preferences
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return new();
+            return null;
         }
     }
 
@@ -112,6 +136,12 @@ internal sealed class Preferences
 
     private void Normalize()
     {
+        SkippedUpdateVersion = AppVersion.TryParse(SkippedUpdateVersion, out var skipped) ? skipped.ToString() : null;
+        LastNotifiedUpdateVersion = AppVersion.TryParse(LastNotifiedUpdateVersion, out var notified) ? notified.ToString() : null;
+        if (LastUpdateCheckAt > DateTimeOffset.UtcNow) LastUpdateCheckAt = null;
+        UpdateCheckFailures = Math.Clamp(UpdateCheckFailures, 0, 4);
+        if (NextUpdateRetryAt > DateTimeOffset.UtcNow.AddHours(12)) NextUpdateRetryAt = null;
+        if (NextUpdateRetryAt == null) UpdateCheckFailures = 0;
         if (!Enum.IsDefined(Mode)) Mode = DisplayMode.Bars;
         if (!Enum.IsDefined(ThemeMode)) ThemeMode = ThemePreference.System;
         if (!Enum.IsDefined(SurfaceStyle)) SurfaceStyle = WidgetSurfaceStyle.Themed;
@@ -139,8 +169,18 @@ internal sealed class Preferences
     public void Save(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporary, path, true);
+        var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
+        WriteAtomically(path);
+        // Mirror only a freshly serialized profile. Never rotate a corrupt file over the good copy.
+        try { WriteAtomically(path + ".bak"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { System.Diagnostics.Trace.TraceWarning(ex.Message); }
+
+        void WriteAtomically(string destination)
+        {
+            var temporary = destination + ".tmp";
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, destination, true);
+        }
     }
 }

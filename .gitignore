@@ -4,6 +4,7 @@ obj/
 *.user
 *.suo
 TestResults/
+/artifacts/
 *.log
 
 # 本机实测记录、运行数据和登录资料
@@ -12,6 +13,8 @@ TestResults/
 GrokWebView/
 *.WebView2/
 settings.json
+settings.json.bak
+settings.json*.tmp
 history.json
 auth.json
 .env

@@ -1,0 +1,81 @@
+name: Publish Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (X.Y.Z)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: quota-monitor-windows-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Validate release version and target
+        shell: pwsh
+        env:
+          MANUAL_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $env:MANUAL_VERSION } else { $env:GITHUB_REF_NAME.Substring(1) }
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected X.Y.Z' }
+          $tag = "v$version"
+          if ((git tag --list $tag) -and (git rev-list -n 1 $tag) -ne (git rev-parse HEAD)) { throw 'Tag points to a different commit' }
+          $published = gh release list --limit 100 --exclude-drafts --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot check existing releases' }
+          if ($tag -in $published.tagName) { throw 'This version is already published' }
+          "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+          $notes = "docs/releases/$tag.md"
+          if (Test-Path -LiteralPath $notes -PathType Leaf) { "RELEASE_NOTES=$notes" >> $env:GITHUB_ENV }
+      - name: Run Windows tests
+        run: dotnet test QuotaMonitor.sln -c Release
+      - name: Package portable app
+        shell: pwsh
+        run: ./scripts/package-release.ps1 -Version $env:RELEASE_VERSION -OutputDir artifacts
+      - name: Upload release draft
+        id: draft
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.RELEASE_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: 额度监控器 · Windows v${{ env.RELEASE_VERSION }}
+          body_path: ${{ env.RELEASE_NOTES }}
+          generate_release_notes: ${{ !env.RELEASE_NOTES }}
+          draft: true
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/QuotaMonitor-win-x64-v${{ env.RELEASE_VERSION }}.zip
+            artifacts/SHA256SUMS.txt
+      - name: Verify both uploaded files before publishing
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        run: |
+          $tag = "v$env:RELEASE_VERSION"
+          $api = "repos/$env:GITHUB_REPOSITORY/releases/$env:RELEASE_ID"
+          $release = gh api $api | ConvertFrom-Json
+          if (!$release.draft -or $release.tag_name -cne $tag) { throw 'Expected the matching unpublished draft' }
+          foreach ($file in "QuotaMonitor-win-x64-$tag.zip", "SHA256SUMS.txt") {
+            $asset = @($release.assets | Where-Object name -eq $file)
+            $local = Get-Item -LiteralPath "artifacts/$file"
+            if ($asset.Count -ne 1 -or $asset[0].size -ne $local.Length) { throw "Invalid asset $file" }
+            $digest = $asset[0].digest
+            if ($digest -and $digest -ne "sha256:$((Get-FileHash $local.FullName).Hash)") { throw "Digest mismatch for $file" }
+          }
+          gh api --method PATCH $api -F draft=false -f make_latest=true --jq .html_url
